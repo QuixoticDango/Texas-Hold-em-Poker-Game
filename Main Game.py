@@ -1,5 +1,4 @@
 import random as r
-import numpy as np
 from itertools import combinations
 
 class Deck():
@@ -106,7 +105,7 @@ def isPair(two_card_combo):
         return True
     return False
 
-def rank_hand(player_cards=[('d','3'),('h','K')], common_cards=[('s','5'),('d','4'),('s','A'),('c','7'),('h','8')]):
+def rank_hand(player_cards=[('d','K'),('h','K')], common_cards=[('s','K'),('d','7'),('s','4'),('c','K'),('h','7')]):
     full_hand = player_cards + common_cards
 
     # Check for the presence of straight flushes
@@ -166,6 +165,8 @@ def rank_hand(player_cards=[('d','3'),('h','K')], common_cards=[('s','5'),('d','
                            if Deck.RANKS.index(card[1]) == max(Deck.RANKS.index(full_hand[i][1]) for i in range(len(full_hand))
                                                                if full_hand[i] not in quad[0])])
         best_hand = quad[0] + best_fifth_card
+        if len(best_hand) > 5:
+            best_hand = best_hand[:5]
         return (best_hand, hand[0][1], 'Four-of-a-Kind')
     
     # Check for full house. It's not possible for players to have the same trio unless those are community cards
@@ -190,8 +191,6 @@ def rank_hand(player_cards=[('d','3'),('h','K')], common_cards=[('s','5'),('d','
 
             for pair in combinations(full_hand, 2):
                 if isPair(pair) and pair[0] not in high_trio:
-                    high_card_pair = pair[0][1]
-                    kickers = sortCards([card for card in player_cards if card not in high_hand], reverse=True)
                     high_hand = high_trio + pair
                     return (high_hand, high_card_trio, "Full House")
             
@@ -209,12 +208,9 @@ def rank_hand(player_cards=[('d','3'),('h','K')], common_cards=[('s','5'),('d','
                 for pair in pairs:
                     if Deck.RANKS.index(pair[0][1]) == highest_rank:
                         high_pair = pair
-                        high_card_pair = pair[0][1]
-                    high_card_pair = pair[0][1]
 
             if len(pairs) == 1:
                 high_pair = pairs[0]
-                high_card_pair = high_pair[0][1]
             
             high_hand = high_trio + high_pair
 
@@ -269,7 +265,7 @@ def rank_hand(player_cards=[('d','3'),('h','K')], common_cards=[('s','5'),('d','
                 highest_rank = max(Deck.RANKS.index(straights[h][c][1]) for h in range(len(straights)) for c in range(5))
             high_hand = straight
             high_card = Deck.RANKS[highest_rank]
-        kickers = sortCards([card[1] for card in full_hand if card not in high_hand and card in player_cards], reverse=True)
+        kickers = sortCards([card for card in full_hand if card not in high_hand and card in player_cards], reverse=True)
         return (high_hand, high_card, 'Straight')
     
     # Check for three-of-a-kind
@@ -304,6 +300,8 @@ def rank_hand(player_cards=[('d','3'),('h','K')], common_cards=[('s','5'),('d','
                                                             for i in range(len(full_hand))
                                                             if full_hand[i] not in high_hand)])
         high_hand += kicker
+        if len(high_hand) > 5:
+            high_hand = high_hand[:5]
         return (high_hand, high_card, "Two Pair")
         
     # Pairs have already been checked. This executes if only one pair is present.
@@ -331,15 +329,9 @@ def breakTie(same_type_hands):
     key_list = list(same_type_hands.keys())
 
     # If players tie on a royal straight flush, that's only possible if all five cards are community.
-    # Both kickers may need to be checked
-    if same_type_hands[key_list[0]][-1] == "ROYAL STRAIGHT FLUSH":
-        highest_rank = max(Deck.RANKS.index(same_type_hands[player][2][i][1]) for player in same_type_hands.keys() for i in range(len(same_type_hands[player][2])))
-        highest_kicker = Deck.RANKS[highest_rank]
-        
-        first_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][2][0][1] == highest_kicker]
-        key_list = [player for player in key_list if player in first_round_picks]
+    # Nothing needs to be changed. The key list is left as is.
 
-    # Again, for any straight flush, the only way to tie is if all cards are community cards, but first, high_cards must be compared.
+    # Again, for any straight flush, high_cards must be compared. If they're the same, it's a tie. No kickers are checked.
     if same_type_hands[key_list[0]][-1] == "Straight Flush":
         high_card_rank = max(Deck.RANKS.index(same_type_hands[player][1]) for player in same_type_hands.keys())
         high_card = Deck.RANKS[high_card_rank]
@@ -353,23 +345,14 @@ def breakTie(same_type_hands):
         first_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][1] == high_card]
         key_list = [player for player in key_list if player in first_round_picks]
     
-        # This is only necessary if the four-of-a-kind is community Only the fifth card needs to be compared.
+        # This is only necessary if the four-of-a-kind is community. Only the fifth card needs to be compared.
         if len(key_list) > 1:
-            highest_rank = max(Deck.RANKS.index(same_type_hands[player][2][i][1]) for player in same_type_hands.keys() 
-                                for i in range(len(same_type_hands[player][2])) if player in first_round_picks)
-            highest_kicker = Deck.RANKS[highest_rank]
-            
-            second_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][2][0][1] == highest_kicker]
+            highest_fifth_rank = max(Deck.RANKS.index(same_type_hands[player][0][-1][1]) for player in same_type_hands.keys())
+            highest_fifth_type = Deck.RANKS[highest_fifth_rank]
+            second_round_picks = [player for player in same_type_hands.keys()
+                                    if same_type_hands[player][0][-1][1] == highest_fifth_type]
             key_list = [player for player in key_list if player in second_round_picks]
-
-        # if len(key_list) > 1:
-        #     third_highest_rank = max(Deck.RANKS.index(same_type_hands[player][2][i][1]) for player in same_type_hands.keys() for i in range(len(same_type_hands[player][2])) 
-        #                             if Deck.RANKS.index(same_type_hands[player][2][i][1]) != highest_rank and player in second_round_picks)
-        #     second_highest_kicker = Deck.RANKS[third_highest_rank]
-
-        #     third_round_picks = [player for player in first_round_picks if same_type_hands[player][2][1][1] == second_highest_kicker]
-        #     key_list = [player for player in key_list if player in third_round_picks]
-    
+        
     # Tie breaker for full house. The trios will never be tied unless they are in community. The pairs could be tied AND different.
     # If both the pair and trio are tied, kickers aren't considered.
     if same_type_hands[key_list[0]][-1] == "Full House":
@@ -379,8 +362,8 @@ def breakTie(same_type_hands):
         key_list = [player for player in key_list if player in first_round_picks]
 
         if len(key_list) > 1:
-            highest_rank_pair = max(Deck.RANKS.index(same_type_hands[player][2][i][1]) for player in same_type_hands.keys() 
-                                for i in range(len(same_type_hands[player][2])) if player in first_round_picks)
+            highest_rank_pair = max(Deck.RANKS.index(same_type_hands[player][0][-1][1]) for player in same_type_hands.keys()
+                                    if player in first_round_picks)
             highest_pair_card = Deck.RANKS[highest_rank_pair]
             
             second_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][-1][1] == highest_pair_card]
@@ -388,17 +371,19 @@ def breakTie(same_type_hands):
 
     # Tie breaker for flush. Highest card wins. If that's tied, each card is checked in turn until the highest card is found. If the highest
     # flush is community, use two kicker cards. If there are fewer than two kicker cards, it's impossible to have a tie.
-    
     if same_type_hands[key_list[0]][-1] == "Flush":
 
         # Eliminate untied flushes first. Flushes should already be sorted in descending order.
         # ***STRAT*** - 1) find the five highest ranking cards in descending order and put them in a list or tuple.
         # 2) Make a loop - if the ith card in a player's hand doesn't match the highest ranked ith card, put it in the loser's list.
         # 3) Collect labels and hands of players that are tied.
-        # 4) Run the kicker routine as before.
+        # 4) The key list is modified by the loop on the go.
         
+        flag = False
         highest_ranked_cards = []
         for i in range(5):
+            if flag == True:
+                break
             max_rank = max(Deck.RANKS.index(card[1])
                            for player in same_type_hands.keys() 
                            for card in same_type_hands[player][0]
@@ -407,25 +392,10 @@ def breakTie(same_type_hands):
             for player in key_list:
                 if same_type_hands[player][0][i][1] != current_high_card:
                     del key_list[key_list.index(player)]
+                if len(key_list) == 1:
+                    flag = True
+                    break
             highest_ranked_cards.append(Deck.RANKS[max_rank])
-        
-        first_round_picks = [player for player in key_list]
-
-        if len(key_list) > 1:
-            highest_rank = max(Deck.RANKS.index(same_type_hands[player][2][i][1]) for player in same_type_hands.keys() 
-                                for i in range(len(same_type_hands[player][2])) if player in first_round_picks)
-            highest_kicker = Deck.RANKS[highest_rank]
-            
-            second_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][2][0][1] == highest_kicker]
-            key_list = [player for player in key_list if player in second_round_picks]
-
-        if len(key_list) > 1:
-            third_highest_rank = max(Deck.RANKS.index(same_type_hands[player][2][i][1]) for player in same_type_hands.keys() for i in range(len(same_type_hands[player][2])) 
-                                    if Deck.RANKS.index(same_type_hands[player][2][i][1]) != highest_rank and player in second_round_picks)
-            second_highest_kicker = Deck.RANKS[third_highest_rank]
-
-            third_round_picks = [player for player in first_round_picks if same_type_hands[player][2][1][1] == second_highest_kicker]
-            key_list = [player for player in key_list if player in third_round_picks]
     
     # For straights, the highest card wins. No kickers are considered in the case of a tie.
     if same_type_hands[key_list[0]][-1] == "Straight":
@@ -439,130 +409,143 @@ def breakTie(same_type_hands):
         high_card = Deck.RANKS[high_card_rank]
         first_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][1] == high_card]
         key_list = [player for player in key_list if player in first_round_picks]
+    
+        # Borrow the same technique from flushes to compare only the last two cards. It deletes losing players from the key list.
+        if len(key_list) > 1:
+            flag = False
+            highest_ranked_cards = []
+            for i in range(3, 5):
+                if flag == True:
+                    break
+                max_rank = max(Deck.RANKS.index(card[1])
+                            for player in same_type_hands.keys() 
+                            for j, card in enumerate(same_type_hands[player][0])
+                            if card[1] not in highest_ranked_cards and j > 2 and player in key_list)
+                current_high_card = Deck.RANKS[max_rank]
+                for player in key_list:
+                    if same_type_hands[player][0][i][1] != current_high_card:
+                        del key_list[key_list.index(player)]
+                    if len(key_list) == 1:
+                        flag = True
+                        break
+                highest_ranked_cards.append(Deck.RANKS[max_rank])
 
-        # NOW kickers may be relevant. Construct the best five-card hand for each player. Rewrite rank_hand to return the best five-card hand
-        # regardless of type.
+    # Highest ranked pair wins. If they're the same, second highest pair wins. If they're also the same, highest kicker wins.
+    # If they're the same, it's a tie.
+    if same_type_hands[key_list[0]][-1] == "Two Pair":
+        highest_rank_pair = max(Deck.RANKS.index(same_type_hands[player][1]) for player in same_type_hands.keys())
+        highest_pair_type = Deck.RANKS[highest_rank_pair]
+        first_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][0][1] == highest_pair_type]
+        key_list = [player for player in same_type_hands.keys() if player in first_round_picks]
 
+        if len(key_list) > 1:
+            second_highest_rank_pair = max(Deck.RANKS.index(same_type_hands[player][0][2][1])
+                                           for player in same_type_hands.keys() if player in key_list)
+            second_highest_pair_type = Deck.RANKS[second_highest_rank_pair]
+            second_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][2][1] == second_highest_pair_type]
+            key_list = [player for player in same_type_hands.keys() if player in second_round_picks]
+
+        if len(key_list) > 1:
+            highest_rank_kicker = max(Deck.RANKS.index(same_type_hands[player][0][-1][1])
+                                      for player in same_type_hands.keys() if player in key_list)
+            highest_kicker_type = Deck.RANKS[highest_rank_kicker]
+            third_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][-1][1] == highest_kicker_type]
+            key_list = [player for player in same_type_hands.keys() if player in third_round_picks]
+    
+    # Highest ranked pair wins. If they're the same, highest kicker wins. Go down the line for each kicker using technique from flushes.
+    # If they're the same, it's a tie. Check high cards first.
+    if same_type_hands[key_list[0]][-1] == "One Pair":
+        highest_pair_rank = max(Deck.RANKS.index(same_type_hands[player][1]) for player in same_type_hands.keys())
+        highest_pair_type = Deck.RANKS[highest_pair_rank]
+        first_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][0][1] == highest_pair_type]
+        key_list = [player for player in same_type_hands.keys() if player in first_round_picks]
+
+        if len(key_list) > 1:
+            highest_ranked_cards = []
+            flag = False
+            for i in range(2, 5):
+                if flag == True:
+                    break
+                max_rank = max(Deck.RANKS.index(card[1])
+                            for player in same_type_hands.keys() 
+                            for j, card in enumerate(same_type_hands[player][0])
+                            if card[1] not in highest_ranked_cards and j > 1 and player in key_list)
+                current_high_card = Deck.RANKS[max_rank]
+                for player in key_list:
+                    if same_type_hands[player][0][i][1] != current_high_card:
+                        del key_list[key_list.index(player)]
+                    if len(key_list) == 1:
+                        flag = True
+                        break
+                highest_ranked_cards.append(Deck.RANKS[max_rank])
+    
+    # Highest card wins. If high card is the same, compare only the other card.
+    if same_type_hands[key_list[0]][-1] == "High Card":
+        highest_card_rank = max(Deck.RANKS.index(same_type_hands[player][1]) for player in same_type_hands.keys())
+        highest_card_type = Deck.RANKS[highest_card_rank]
+
+        first_round_picks = first_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][0][1] == highest_card_type]
+        key_list = [player for player in same_type_hands.keys() if player in first_round_picks]
+
+        if len(key_list) > 1:
+            second_highest_card_rank = max(Deck.RANKS.index(same_type_hands[player][0][1][1])
+                                           for player in same_type_hands.keys() if player in key_list)
+            second_highest_card_type = Deck.RANKS[second_highest_card_rank]
+            second_round_picks = [player for player in same_type_hands.keys() if same_type_hands[player][0][1][1] == second_highest_card_type]
+            key_list = [player for player in same_type_hands.keys() if player in second_round_picks]
 
     final_winners = [(player, same_type_hands[player]) for player in same_type_hands.keys() if player in key_list]
 
     return final_winners
 
 def chooseWinner(players):
+    global hand_ranks
     hand_ranks = ("High Card", "One Pair", "Two Pair", "Three-of-a-Kind", "Straight", "Flush", "Full House", "Four-of-a-Kind", "Straight Flush", "ROYAL STRAIGHT FLUSH")
     player_ranks = dict()
     for key in players.keys():
-        try:
-            ranking = hand_ranks.index(rank_hand(players[key].get_cards(), players['Community'].get_cards())[-1])
-            player_ranks[key] = ranking
-        except ValueError:
-            print("Exception")
-            print(f"{rank_hand(players[key].get_cards(), players['Community'].get_cards())[-1]=}")
+        # try:
+        ranking = hand_ranks.index(rank_hand(players[key].get_cards(), players['Community'].get_cards())[-1])
+        player_ranks[key] = ranking
+        # except ValueError:
+        #     print("Exception")
+        #     print(f"{rank_hand(players[key].get_cards(), players['Community'].get_cards())[-1]=}")
     
-    winning_rank = max(player_ranks[key] for key in player_ranks.keys() if key != 'Community')
-    winning_players = [(key, rank_hand(players[key].get_cards(), players['Community'].get_cards()))
-                       for key in player_ranks.keys() if player_ranks[key] == winning_rank and key != 'Community']
-    winning_hands = {player:result for player, result in winning_players}
+    highest_rank = max(player_ranks[key] for key in player_ranks.keys() if key != 'Community')
+    highest_rank_players = [(key, rank_hand(players[key].get_cards(), players['Community'].get_cards()))
+                            for key in player_ranks.keys() if player_ranks[key] == highest_rank and key != 'Community']
+    highest_rank_hands = {player:results for player, results in highest_rank_players}
 
-    test_hands = {'P2':((('s', 'K'), ('c', 'Q'), ('d', 'J'), ('h', '10'), ('d','9')), 'K', [('s', '10'),('c','7')], 'Straight'), 'P3':((('h', 'K'), ('d', 'Q'), ('c', 'J'), ('d', '10'), ('h','9')), 'K', [('h', '10'),('h','6')], 'Straight'), 'P0':((('d', 'Q'), ('s', 'J'), ('d', '10'), ('h', '9'), ('d','8')), 'Q', [('c', '9'),('s','8')], 'Straight')}
-    if len(test_hands) > 1:
-       return breakTie(test_hands)
+    test_hands = {'P0':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P1':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P2':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P3':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair')}
     
-    # if len(test_hands) == 1:
-    #     final_winners = test_hands
-
-    # if len(test_hands) > 1:
-    #     print('REACHED TEST')
-    #     for i, key in enumerate(test_hands.keys()):
-    #         print(f"{test_hands[key]=}")
-    #     try:
-    #         highest_rank = max(Deck.RANKS.index(test_hands[key][1]) for key in test_hands.keys())
-    #         highest_card = Deck.RANKS[highest_rank]
-    #     except IndexError:
-    #         print("Index error: x not in tuple:")
-    #         print(f"{test_hands=}")
-    #     except ValueError as e:
-    #         print(e)
-    #         print(f"{test_hands=}")
-
-    #     for key in test_hands.keys():
-    #     #     print(f"{test_hands[key][0]=}")
-    #     #     print(f"{test_hands[key][1]=}")
-    #     #     print(f"{test_hands[key][2]=}")
-    #     #     print(f"{test_hands[key][3]=}")
-    #     print(f"{highest_rank=}")
-    #     print(f"{highest_card=}")
-    #     hand_type = hand_ranks.index(winning_players[0][1][-1])
-    #     highest_rank_kicker = max(Deck.RANKS.index(test_hands[player][2][i]) for player in test_hands for i in range(len(test_hands[player][2])))
-    #     # highest_kicker = []
-    #     # sorted_kicker_ranks = [c[1] for c in sortCards(list({card for player in test_hands.keys() for card in test_hands[player][2]}), reverse=True)]
-    #     # highest_kicker_ranks = []
-    #     # for rank in sorted_kicker_ranks:
-    #     #     if rank not in highest_kicker_ranks:
-    #     #         highest_kicker_ranks.append(rank)
-        
-    #     # if len(highest_kicker_ranks) > 1:
-    #     #     highest_kicker_ranks = highest_kicker_ranks[:2]
-
-    #     # print(f"{sorted_kicker_ranks=}")
-    #     # print(f"{highest_kicker_ranks=}")
-
-    #     # if hand_type > -1:
-    #     #     count = len(highest_kicker_ranks)
-        
-    #     wins = set()
-    #     losses = set()
-
-    #     player_kickers_dict = {player:test_hands[player][2] for player in test_hands}
-    #     for player in player_kickers_dict.keys():
-    #         if Deck.RANKS.index(player_kickers_dict[player][0][1]) == highest_rank_kicker:
-    #             wins.add(player)
-        
-    #     # if len(wins) == 1:
-    #     #     final_winners = [(player, test_hands[players]) for player in test_hands.keys() if 
-    #     # for i, player in enumerate(player_key_list):
-    #     #     if Deck.RANKS.index()   
-    #         # for i in range(i + 1, len(player_key_list)):
-    #         #     if Deck.RANKS.index()
-        
-    #         # while count > 0:
-                
-    #             # for player in test_hands.keys():
-    #                 # print(f"{test_hands[player][2]=}")
-    #             #     if Deck.RANKS.index(test_hands[player][2][count][1]) == Deck.RANKS.index(sorted_kickers[count][1]):
-    #             #         final_winners.append((player, test_hands[player]))
-    #             #         count -= 1
-    #             #         print(f"{count=}")
-    #             #     print(f"{count=}")
-    #             #     count -= 1
-    #             # print(f"{count=}")
-
-    #         # print('TIE BREAKER')
-    #         # if all(len(player[1][2]) == 0 for player in winning_players):
-    #         #     return winning_players
-
-    #         # for player in winning_players:
-    #         #     pass
-
-    # return final_winners
+    if len(highest_rank_hands) > 1:
+       print("TIE REACHED")
+       print(highest_rank_hands)
+       return breakTie(highest_rank_hands)
+    
+    winning_players = [(player, highest_rank_hands[player]) for player in highest_rank_hands.keys()]
+    return winning_players
 
 all_possible_ranks = ('A',) + Deck.RANKS
 straights = tuple(zip(all_possible_ranks, all_possible_ranks[1:], all_possible_ranks[2:], all_possible_ranks[3:], all_possible_ranks[4:]))
 
+if __name__ == '__main__':
+    # print(f"{rank_hand()=}")
+    games = 0
+    check_rank = 0
+    while True:
+        deck = Deck()
+        deck.shuffle()
+        
+        game = generatePlayers(4, deck)
+        winners = chooseWinner(game)
+        print(f"The winning hands are {winners}")
 
-print(rank_hand())
-# deck = Deck()
-# deck.shuffle()
-
-# # print(f"Deck: {deck}")
-
-# game = generatePlayers(4, deck)
-
-# # print(f"Deck: {deck}")
-
-# winners = chooseWinner(game)
-# print(f"The winning players are: {winners}")
-
-# # for winner in winners:
-# #     print(f"{winner[1][-1]}: {winner[1][0]}")
-# # print(rank_hand())
+        games += 1
+        # print(f"{winners[0][1][-1]=}")
+        if winners[0][1][-1] == hand_ranks[9]:
+            # check_rank += 1
+            # if check_rank == 10:
+            print(f"Oh my gosh! You had to play {games} to get a ROYAL STRAIGHT FLUSH!!!")
+            break
+        # for winner in winners:
+        #     print(f"{winner[1][-1]}: {winner[1][0]}")
