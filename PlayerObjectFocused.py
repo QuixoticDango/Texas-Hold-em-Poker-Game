@@ -2,7 +2,7 @@ from __future__ import annotations
 import random as r
 from itertools import combinations
 from abc import ABC, abstractmethod
-
+import math as m
 
 class Card():
     def __init__(self, suit, rank):
@@ -12,6 +12,7 @@ class Card():
     
     def faceUp(self):
         self.isShowing = True
+        return self
     
     def __str__(self):
         if self.isShowing:
@@ -26,8 +27,14 @@ class Card():
         else:
             return "Face down"
     
-    def get_card(self):
+    def getCardCmd(self):
         return (self.suit, self.rank)
+    
+    def getCard(self):
+        if self.isShowing:
+            return (self.suit, self.rank)
+        else:
+            return ('', '')
 
 class Deck():
     SUITS = ('s','c','d','h')
@@ -45,6 +52,7 @@ class Deck():
     
     def shuffle(self):
         r.shuffle(self.full_deck)
+        return self
 
     def deal(self):
         return self.full_deck.pop()
@@ -53,44 +61,17 @@ class Hand():
     def __init__(self):
         self.cards = []
 
-    def add_card(self, card: Card):
+    def addCard(self, card: Card):
         self.cards.append(card)
+        return self
     
-    def get_cards(self):
+    def getCards(self):
         # hand = [(card.suit, card.rank) if card.isShowing else tuple() for card in self.cards]
-        hand = [card.get_card() for card in self.cards]
+        hand = [card.getCardCmd() for card in self.cards]
         return hand
 
-    def get_card_objects(self):
+    def getCardObjects(self):
         return self.cards
-
-class Player():
-    def __init__(self, name: str, hand: Hand, chips: int, button: bool =False):
-        self.name = name
-        self.hand = hand
-        self.chips = chips
-        self.button = button
-        self.round = 0
-        self.bet = 0
-    
-    def getName(self):
-        return self.name
-
-    def getChips(self):
-        return self.chips
-    
-    def getHand(self):
-        return self.hand.get_cards()
-    
-    def add_card(self, card):
-        return self.hand.add_card(card)
-    
-    def getRound(self):
-        return self.round
-    
-class Community():
-    def __init__(self):
-        self.cards = []
 
 class State(ABC): # This is an abstract base class that serves as a model or something for the concrete states/classes that'll be implemented.
     @property
@@ -108,27 +89,40 @@ class State(ABC): # This is an abstract base class that serves as a model or som
 # The Context class is the poker game.
 class PokerGame():
     _state = None
+    # Current_ante should reset when transitioning to the next round of betting.
+    big_blind = 5
+    small_blind = 2
 
     def __init__(self, number_of_players, state: State):
         self.setState(state)
         self.n_players = number_of_players
         self.deck = Deck()
         self.deck.shuffle()
-        self.game = generatePlayerObjects(self.n_players, self.deck)
-        self.chips = {player:[2000] for player in self.game.keys() if player != 'Community'}
+        self.players = generatePlayers(self.n_players, self.deck)
+        self.community = Hand()
+        self.community = [self.community.addCard(self.deck.deal()) for i in range(5)][0]
         self.pot = [0]
-        self.players = [player for player in self.game.keys() if player != 'Community']
         self.turn = 0
         self.user = 'P0'
-        self.small_blind = 2
-        self.big_blind = 5
+        # self.small_blind = 2
+        # self.big_blind = 5
         self.bet = self.big_blind
         self.player_small_blind = ''
         self.player_big_blind = ''
         self.button = 0
-        self.Raise = 0
+        self.fixed_raise = 5
         self.raise_player = ''
         self.round = 0
+
+    @classmethod
+    def setBlinds(cls):
+        cls.big_blind = 0
+        cls.small_blind = 0
+
+        while cls.big_blind <= 0 or cls.big_blind <= cls.small_blind or type(cls.big_blind) != int \
+        or type(cls.small.blind) != int:
+            cls.small_blind = int(input("Value of the small blind: "))
+            cls.big_blind = int(input("Value of the big blind: "))
 
     def setState(self, state: State):
         print(f"Context: Transitioning to {type(state).__name__}")
@@ -138,6 +132,72 @@ class PokerGame():
     def placeBets(self):
         self._state.placeBets()
 
+class Player():
+    def __init__(self, name: str, hand: Hand, chips: int):
+        self.name = name
+        self.hand = hand
+        self.chips = chips
+        self.current_round_bet = 0
+        self.total_bet = 0
+        self.hasButton = False
+        self.folded = False
+        self.isUser = False
+    
+    def __str__(self):
+        return self.getName()
+
+    def getName(self):
+        return self.name
+
+    def getChips(self):
+        return self.chips
+    
+    def getHand(self):
+        return self.hand.getCards()
+    
+    def getHandObj(self):
+        return self.hand
+    
+    def addCard(self, card):
+        return self.hand.addCard(card)
+
+    def postBigBlind(self):
+        self.total_bet += PokerGame.big_blind
+        self.current_round_bet += PokerGame.big_blind
+        self.chips -= PokerGame.big_blind
+        return PokerGame.big_blind
+
+    def postSmallBlind(self):
+        self.total_bet += PokerGame.small_blind
+        self.current_round_bet += PokerGame.small_blind
+        self.chips -= PokerGame.small_blind
+        return PokerGame.small_blind
+
+    def anteUp(self, amount):
+        self.total_bet += amount
+        self.current_round_bet += amount
+        self.chips -= amount
+
+    def fold(self):
+        self.folded = True
+        return self
+    
+    def unfold(self):
+        self.folded = False
+        return self
+    
+    def takeButton(self):
+        self.hasButton = True
+        return self
+    
+    def passButton(self):
+        self.hasButton = False
+        return self
+    
+    def defineUser(self):
+        self.isUser = True
+        return self
+
 """My first concrete state. The initial round of betting.
 1. The player should only be able to see his/her own hand and three community cards.
 2. Two players give the big blind and the small blind. This rotates after the completion of every hand.
@@ -145,149 +205,745 @@ class PokerGame():
     - If a player folds, they should be deleted from the player dictionary.
     - If a player raises, everyone, including the player who posted the big blind, must call, raise again, or fold.
     - Betting continues until all players have called or all players but one have folded.
-    - If all players but one have folded, the whole round is over."""
+    - If all players but one have folded, the whole round is over.
+    
+4. ALRIGHT. SO, for raising, every player must put the same amount into the pot. If someone raises, the amount every player who calls must put in is
+now equal to the amount bet by the raiser in that round minus the amount already bet by the individual player for that round. When the round ends,
+every players current_round_bet should be reset to 0, and their total bets should be equal UNLESS a player folded. Folded players should not be
+considered here."""
+
+"""Now I need to keep up with the probablility of getting a certain type of hand. This should change every time a new card appears."""
 
 class PreFlop(State):
     def placeBets(self):
-        commands = ["bet", "raise", "call", "fold"]
+        commands = ["call", "raise", "fold"]
         called = set()
-        folded = set()
-        print(f"{self.context.players=}")
-        while len(called) + len(folded) < len(self.context.players) and len(folded) < len(self.context.players) - 1:
+        players = self.context.players
+        player_names = [player.getName() for player in players]
+        pot = self.context.pot
+        # Current max ante only increases in a round if someone raises
+        current_max_ante = PokerGame.big_blind
+        dealer = [player for player in players if player.hasButton == True][0]
+        turn = players.index(dealer) + 1
+
+        print(f"Current dealer: {dealer}")
+        print(f"{player_names=}")
+        print()
+
+        while len(called) + sum(1 for player in players if player.folded) < len(players) \
+            and sum(1 for player in players if player.folded) < len(players) - 1:
+
             command = ''
-            player = self.context.players[self.context.turn % len(self.context.players)]
-            print("It's", player + "'s turn")
+            player = players[turn % len(players)]
+            print("It's", player.name + "'s turn")
 
-            if player in folded:
+            if player.folded:
                 print(f"Player {player} folded.")
+                turn += 1
                 continue
 
-            if self.context.turn == 1:
-                self.context.player_big_blind = player
-                self.context.chips[player][0] -= self.context.big_blind
-                self.context.pot[0] += self.context.big_blind
+            if turn == 2:
+                pot[0] += player.postBigBlind()
                 called.add(player)
-                self.context.turn += 1
+                turn += 1
+
                 print(f"{player} posted big blind.")
-                print(f"Pot: {self.context.pot[0]}")
-                print(f"Turn: {self.context.turn}")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
                 continue
 
-            if self.context.turn == 0:
-                self.context.player_small_blind = player
-                self.context.chips[player][0] -= self.context.small_blind
-                self.context.pot[0] += self.context.small_blind
-                self.context.turn += 1
+            if turn == 1:
+                pot[0] += player.postSmallBlind()
+                turn += 1
+
                 print(f"{player} posted small blind.")
-                print(f"Pot: {self.context.pot[0]}")
-                print(f"Turn: {self.context.turn}")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
                 continue
 
-            # if player == self.user:
+            # if player.isUser:
+            print(player.getHand())
+            print()
+
             while command.lower() not in commands:
                 command = input("Call, raise, or fold: ").lower()
             
             if command == "call":
-                if player == self.context.player_small_blind and self.context.turn == self.context.players.index(player) + len(self.context.players):
-                    self.context.chips[player][0] -= (self.context.bet - self.context.small_blind)
-                    self.context.pot[0] += (self.context.bet - self.context.small_blind)
-                    print(f"{player} who posted small blind called.")
-                    print(f"Pot: {self.context.pot[0]}")
-
-                    if player not in called:
-                        called.add(player)
-                    self.context.turn += 1
-
-                    if self.context.turn % len(self.context.players) == 0:
-                        self.context.round += 1
-
-                    print(f"Turn: {self.context.turn}")
-                    continue
-                #####*************FIGURE OUT RAISING
-                # if player not in called and self.context.turn - raise_turn:
-                #     self.context.chips[player][0] -= (self.context.bet - (self.context.bet - self.context.Raise * self.context.big_blind))
-                self.context.pot[0] += self.context.bet
-                self.context.turn += 1
-                if self.context.turn % len(self.context.players) == 0:
-                    self.context.round += 1
-                print(f"{player} called.")
-                print(f"Pot: {self.context.pot[0]}")
-                print(f"Turn: {self.context.turn}")
-                
                 if player not in called:
                     called.add(player)
-                print(f"{called=}")
+                
+                ante = current_max_ante - player.current_round_bet
+
+                if ante == 0:
+                    break
+
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
+                print(f"{player} called.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
                 continue
             
             if command == "raise":
-                # raise_turn = self.context.turn
-                self.context.raise_player = player
-                self.context.bet += 5
-                self.context.chips[player][0] -= self.context.bet
-                self.context.pot[0] += self.context.bet
-                self.context.turn += 1
-                if self.context.turn % len(self.context.players) == 0:
-                    self.context.round += 1
                 called = {player}
+                current_max_ante += player.current_round_bet + self.context.fixed_raise
+                
+                ante = current_max_ante - player.current_round_bet
+                
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
                 print(f"{player} raised.")
-                print(f"{called=}")
-                print(f"Pot: {self.context.pot[0]}")
-                print(f"Turn: {self.context.turn}")
+                print(f"{player} now has {player.getChips()} chips.")
+                # print(f"{called=}")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
                 continue
             
             if command == "fold":
-                folded.add(player)
-                self.context.turn += 1
+                player.fold()
+                turn += 1
+
                 print(f"{player} folded.")
-                print(f"{folded=}")
-                print(f"Pot: {self.context.pot[0]}")
-                print(f"Turn: {self.context.turn}")
-                if self.context.turn % len(self.context.players) == 0:
-                    self.context.round += 1
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
                 continue
             
             print("Nothing happened for some reason.")
-        self.context.button += 1
-        self.context.setState(Flop())
+
+        if sum(1 for player in players if player.folded) == len(players) - 1:
+            # The whole game should restart from the Pre-Flop state and all chips should be awarded to the player who didn't fold.
+            # Pot should be reset to 0
+            # self.context.setState(PreFlop())
+            for player in players:
+                if not player.folded:
+                    winner = player
+                    player.chips += pot[0]
+            print("***RESULTS***")
+            print()
+            print(f"Pot: {self.context.pot[0]}")
+            print()
+            for player in players:
+                if player == winner:
+                    print(f"Winning players chip total: {winner}: {player.chips}")
+                    print()
+                else:
+                    print(f"Remaining players: {player}: {player.chips}")
+                    print()
+            # Changing the state is unnecessary unless we advance to the next betting round.
+            # All players must have their folded states reset.
+            for player in players:
+                player.unfold()
+            for player in players:
+                if player.hasButton:
+                    button_holder = players.index(player)
+                    new_button_holder = players[(button_holder + 1) % len(players)]
+                    player.passButton()
+                    break
+            players[players.index(new_button_holder)].takeButton()
+            pot[0] = 0
+
+            for player in players:
+                player.current_round_bet = 0
+
+        else:
+            # The next state should know who folded. Maybe I should make that a player attribute.
+            # I need to set the current round bet for each player back to zero.
+            for player in players:
+                player.current_round_bet = 0
+
+            self.context.setState(Flop())
 
 class Flop(State):
     def placeBets(self):
-        pass
-        # return super().placeBets()
+        # Checking is now available, but only to the first person to start the round.
+        # At this point, I should display the first three community cards.
+        called = set()
+        checked = set()
+        players = self.context.players
+        pot = self.context.pot
+        # Current max ante only increases in a round if someone raises
+        current_max_ante = PokerGame.big_blind
+        dealer = [player for player in players if player.hasButton == True][0]
+        turn = players.index(dealer) + 1
+        bet_count = 0
 
+        print(f"Current dealer: {dealer}")
+        print()
+
+        while len(called) + sum(1 for player in players if player.folded) < len(players) \
+            and sum(1 for player in players if player.folded) < len(players) - 1 \
+                and not all(player in checked for player in players) \
+                    and len(checked) + sum(1 for player in players if player.folded) < len(players):
+
+            command = ''
+            player = players[turn % len(players)]
+            print("It's", player.name + "'s turn")
+            print()
+
+            if player.folded:
+                print(f"Player {player} folded.")
+                print()
+                turn += 1
+                continue
+
+            print("Community cards:", list(card.faceUp().getCard() if i < 3 else card.getCard()
+                                               for i, card in enumerate(self.context.community.getCardObjects())))
+            print()
+
+            # if player.isUser:
+            print(player.getHand())
+
+            if bet_count == 0:
+                commands = ["check", "bet", "fold"]
+                while command not in commands:
+                    command = input("Check, bet, or fold: ").lower()
+            else:
+                commands = ["call", "raise", "fold"]
+                while command not in commands:
+                    command = input("Call, raise, or fold: ").lower()
+            
+            if command == "bet":
+                bet_count += 1
+                checked = set()
+                ante = PokerGame.big_blind
+                if player not in called:
+                    called.add(player)
+
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
+                print(f"{player} placed a bet.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
+                continue
+            
+            if command == "check":
+                checked.add(player)
+                turn += 1
+
+                print(f"{player} checked.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print(f"{checked=}")
+                print()
+                continue
+            
+            if command == "call":
+                if player not in called:
+                    called.add(player)
                 
+                ante = current_max_ante - player.current_round_bet
 
+                if ante == 0:
+                    break
 
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+                print(f"{player} called.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
+                continue
+            
+            if command == "raise":
+                called = {player}
+                current_max_ante += player.current_round_bet + self.context.fixed_raise
+                
+                ante = current_max_ante - player.current_round_bet
+                
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
 
+                print(f"{player} raised.")
+                print(f"{player} now has {player.getChips()} chips.")
+                # print(f"{called=}")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
+                continue
+            
+            if command == "fold":
+                player.fold()
+                turn += 1
+                print(f"{player} folded.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
+                continue
+            
+            print("Nothing happened for some reason.")
 
+        if sum(1 for player in players if player.folded) == len(players) - 1:
+            # The whole game should restart from the Pre-Flop state and all chips should be awarded to the player who didn't fold.
+            # Pot should be reset to 0
+            # self.context.setState(PreFlop())
+            for player in players:
+                if not player.folded:
+                    winner = player
+                    player.chips += pot[0]
+            pot[0] = 0
+            print("***RESULTS***")
+            print(f"Pot: {self.context.pot[0]}")
+            print()
+            for player in players:
+                if player == winner:
+                    print(f"Winning players chip total: {winner}: {player.chips}")
+                    print()
+                else:
+                    print(f"Remaining players: {player}: {player.chips}")
+                    print()
+            # Changing the state is unnecessary unless we advance to the next betting round.
+            # All players must have their folded states reset.
+            for player in players:
+                player.unfold()
+            for player in players:
+                if player.hasButton:
+                    button_holder = players.index(player)
+                    new_button_holder = players[(button_holder + 1) % len(players)]
+                    player.passButton()
+            players[players.index(new_button_holder)].takeButton()
+
+            for player in players:
+                player.current_round_bet = 0
+            
+            self.context.setState(PreFlop())
+
+        else:
+            print("Made it to Turn")
+            print()
+            # The next state should know who folded. Maybe I should make that a player attribute.
+            for player in players:
+                player.current_round_bet = 0
+
+            self.context.setState(Turn())
+
+class Turn(State):
+    # Same as Flop state with one extra card revealed
+    def placeBets(self):
+        # Checking is now available, but only to the first person to start the round.
+        # At this point, I should display the first three community cards.
+        commands = ["bet", "raise", "call", "check", "fold"]
+        called = set()
+        checked = set()
+        players = self.context.players
+        pot = self.context.pot
+        # Current max ante only increases in a round if someone raises
+        current_max_ante = PokerGame.big_blind
+        dealer = [player for player in players if player.hasButton == True][0]
+        turn = players.index(dealer) + 1
+        # under_the_gun = players[(turn + 2) % len(players)]
+        bet_count = 0
+        print(f"Current dealer: {dealer}")
+        print()
+
+        while len(called) + sum(1 for player in players if player.folded) < len(players) \
+            and sum(1 for player in players if player.folded) < len(players) - 1 \
+                and not all(player in checked for player in players) \
+                    and len(checked) + sum(1 for player in players if player.folded) < len(players):
+
+            command = ''
+            player = players[turn % len(players)]
+            print("It's", player.name + "'s turn")
+            print()
+            
+            if player.folded:
+                print(f"Player {player} folded.")
+                print()
+                turn += 1
+                continue
+            
+            print("Community cards:", list(card.faceUp().getCard() if i < 4 else card.getCard()
+                                               for i, card in enumerate(self.context.community.getCardObjects())))
+            print()
+
+            # if player.isUser:
+            print(player.getHand())
+
+            if bet_count == 0:
+                commands = ["check", "bet", "fold"]
+                while command not in commands:
+                    command = input("Check, bet, or fold: ").lower()
+            else:
+                commands = ["call", "raise", "fold"]
+                while command not in commands:
+                    command = input("Call, raise, or fold: ").lower()
+            
+            if command == "bet":
+                bet_count += 1
+                checked = set()
+                ante = PokerGame.big_blind
+                called.add(player)
+
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
+                print(f"{player} placed a bet.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
+                continue
+            
+            if command == "check":
+                checked.add(player)
+                turn += 1
+
+                print(f"{player} checked.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print(f"{checked=}")
+                print()
+                continue
+            
+            if command == "call":
+                if player not in called:
+                    called.add(player)
+                
+                ante = current_max_ante - player.current_round_bet
+
+                if ante == 0:
+                    break
+
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+                print(f"{player} called.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
+                continue
+            
+            if command == "raise":
+                called = {player}
+                current_max_ante += player.current_round_bet + self.context.fixed_raise
+                
+                ante = current_max_ante - player.current_round_bet
+                
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
+                print(f"{player} raised.")
+                print(f"{player} now has {player.getChips()} chips.")
+                # print(f"{called=}")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
+                continue
+            
+            if command == "fold":
+                player.fold()
+                turn += 1
+                print(f"{player} folded.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
+                continue
+            
+            print("Nothing happened for some reason.")
+
+        if sum(1 for player in players if player.folded) == len(players) - 1:
+            # The whole game should restart from the Pre-Flop state and all chips should be awarded to the player who didn't fold.
+            # Pot should be reset to 0
+            # self.context.setState(PreFlop())
+            for player in players:
+                if not player.folded:
+                    winner = player
+                    player.chips += pot[0]
+            pot[0] = 0
+            print("***RESULTS***")
+            print(f"Pot: {self.context.pot[0]}")
+            print()
+            for player in players:
+                if player == winner:
+                    print(f"Winning players chip total: {winner}: {player.chips}")
+                    print()
+                else:
+                    print(f"Remaining players: {player}: {player.chips}")
+                    print()
+            # Changing the state is unnecessary unless we advance to the next betting round.
+            # All players must have their folded states reset.
+            for player in players:
+                player.unfold()
+            for player in players:
+                if player.hasButton:
+                    button_holder = players.index(player)
+                    new_button_holder = players[(button_holder + 1) % len(players)]
+                    player.passButton()
+            players[players.index(new_button_holder)].takeButton()
+
+            for player in players:
+                player.current_round_bet = 0
+            
+            self.context.setState(PreFlop())
+
+        else:
+            print("Made it to River")
+            print()
+            # The next state should know who folded. Maybe I should make that a player attribute.
+            for player in players:
+                player.current_round_bet = 0
+
+            self.context.setState(River())
+
+class River(State):
+    # All community cards revealed. The showdown occurs at the end of this hand. Choose winner will be called for any players who haven't folded.
+    def placeBets(self):
+        # Checking is now available, but only to the first person to start the round.
+        # At this point, I should display the first three community cards.
+        commands = ["bet", "raise", "call", "check", "fold"]
+        called = set()
+        checked = set()
+        players = self.context.players
+        pot = self.context.pot
+        # Current max ante only increases in a round if someone raises
+        current_max_ante = PokerGame.big_blind
+        dealer = [player for player in players if player.hasButton == True][0]
+        turn = players.index(dealer) + 1
+        # under_the_gun = players[(turn + 2) % len(players)]
+        bet_count = 0
+        print(f"Current dealer: {dealer}")
+
+        while len(called) + sum(1 for player in players if player.folded) < len(players) \
+            and sum(1 for player in players if player.folded) < len(players) - 1 \
+                and not all(player in checked for player in players) \
+                    and len(checked) + sum(1 for player in players if player.folded) < len(players):
+
+            command = ''
+            player = players[turn % len(players)]
+            print("It's", player.name + "'s turn")
+            print()
+
+            if player.folded:
+                print(f"Player {player} folded.")
+                print()
+                turn += 1
+                continue
+
+            print("Community cards:", list(card.faceUp().getCard() for card in self.context.community.getCardObjects()))
+            print()
+
+            # if player.isUser:
+            print(player.getHand())
+
+            while command.lower() not in commands:
+                if bet_count == 0:
+                    command = input("Check, bet, or fold: ").lower()
+                else:
+                    command = input("Call, raise, or fold: ").lower()
+            
+            if command == "bet":
+                bet_count += 1
+                checked = set()
+                ante = PokerGame.big_blind
+                if player not in called:
+                    called.add(player)
+
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
+                print(f"{player} placed a bet.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
+                continue
+            
+            if command == "check":
+                checked.add(player)
+                turn += 1
+
+                print(f"{player} checked.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print(f"{checked=}")
+                print()
+                continue
+            
+            if command == "call":
+                if player not in called:
+                    called.add(player)
+                
+                ante = current_max_ante - player.current_round_bet
+
+                if ante == 0:
+                    break
+
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+                print(f"{player} called.")
+                print(f"{player} now has {player.getChips()} chips.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                # print(f"{called=}")
+                print()
+                continue
+            
+            if command == "raise":
+                called = {player}
+                current_max_ante += player.current_round_bet + self.context.fixed_raise
+                
+                ante = current_max_ante - player.current_round_bet
+                
+                player.anteUp(ante)
+                pot[0] += ante
+                turn += 1
+
+                print(f"{player} raised.")
+                print(f"{player} now has {player.getChips()} chips.")
+                # print(f"{called=}")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
+                continue
+            
+            if command == "fold":
+                player.fold()
+                turn += 1
+                print(f"{player} folded.")
+                print(f"Pot: {pot[0]}")
+                print(f"Turn: {turn}")
+                print()
+                continue
+            
+            print("Nothing happened for some reason.")
+
+        if sum(1 for player in players if player.folded) == len(players) - 1:
+            # The whole game should restart from the Pre-Flop state and all chips should be awarded to the player who didn't fold.
+            # Pot should be reset to 0
+            # self.context.setState(PreFlop())
+            # No need for a showdown if all players but one folded.
+            for player in players:
+                if not player.folded:
+                    winner = player
+                    player.chips += pot[0]
+            pot[0] = 0
+            print("***RESULTS***")
+            print()
+            print(f"Pot: {self.context.pot[0]}")
+            print()
+            for player in players:
+                if player == winner:
+                    print(f"Winning players chip total: {winner}: {player.chips}")
+                    print()
+                else:
+                    print(f"Remaining players: {player}: {player.chips}")
+                    print()
+            # Changing the state is unnecessary unless we advance to the next betting round.
+            # All players must have their folded states reset.
+            for player in players:
+                player.unfold()
+
+            for player in players:
+                if player.hasButton:
+                    button_holder = players.index(player)
+                    new_button_holder = players[(button_holder + 1) % len(players)]
+                    player.passButton()
+            players[players.index(new_button_holder)].takeButton()
+
+            for player in players:
+                player.current_round_bet = 0
+            
+            self.context.setState(PreFlop())
+
+        else:
+            # Need to finish this. The pot needs to be distributed. <-- Finished
+            print("Back to PreFlop. But first...")
+            print("*******************SHOWDOWN!!!!!!!!!*******************")
+            print()
+
+            potential_victors = {player.name:player.getHandObj() for player in players if not player.folded}
+            potential_victors["Community"] = self.context.community
+            print(f"{potential_victors=}")
+
+            winners = chooseWinner(potential_victors)
+            winners_labels = [player for player, hand in winners]
+            print(f"{winners_labels=}")
+
+            # Distribute pot by winner or whoever's closest to dealer.
+            remainder = pot[0] % len(winners_labels)
+            split = pot[0] // len(winners_labels)
+            for w in winners_labels:
+                for player in players:
+                    if player.name == w:
+                        players[players.index(player)].chips += split
+            
+            index = players.index(dealer)
+            while remainder > 0:
+                if players[index] in winners_labels:
+                    player.chips += 1
+                    remainder -= 1
+                index += 1
+
+            print("***RESULTS***")
+            print(f"Pot: {self.context.pot[0]}")
+            for player, hand in winners:
+                print(f"Winning player: {player}")
+                print(f"Winning hand: {hand}")
+                index = [players.index(p) for p in players if p.name == player][0]
+                print(f"Player's best five-card hand: {rank_hand(players[index].getHand(), self.context.community.getCards())}")
+                print(f"Player's two cards: {players[index].getHand()}")
+                print(f"Winning player's chip total: {player}: {players[index].chips}")
+                print()
+            
+            for player in players:
+                if player.name not in winners_labels and len(winners_labels) < len(players):
+                    print(f"Losing player: {player.name}")
+                    print(f"Player's best five-card hand: {rank_hand(player.getHand(), self.context.community.getCards())}")
+                    print(f"Player's two cards: {player.getHand()}")
+                    print(f"{[players.index(p) for p in players if p.name == player.name]}")
+                    index = [players.index(p) for p in players if p.name == player.name][0]
+                    print(f"Player's {player.name}: {players[index].chips}")
+                    print()
+
+            print(f"Community cards: {self.context.community.getCards()}")
+            print()
+
+            for player in players:
+                player.current_round_bet = 0
+            pot[0] = 0
+
+            self.context.setState(PreFlop())
 
 def generatePlayers(n, game_deck):
-    players = dict()
+    players = [Player("P" + str(i), Hand(), 2000) if i != 0 else Player("P" + str(i), Hand(), 2000).takeButton().defineUser() for i in range(n)]
 
-    for i in range(n):
-        player_name = 'P' + str(i)
-        players[player_name] = Hand()
-
-        for j in range(2):
-            players[player_name].add_card(game_deck.deal())
-
-    players['Community'] = Hand()
-    for k in range(5):
-        players['Community'].add_card(game_deck.deal())
-    # for i, card in enumerate(players["Community"].get_card_objects()):
-    #     if i < 3:
-    #         card.faceUp()
-    return players
-
-def generatePlayerObjects(n, game_deck):
-    players = tuple(Player("P" + str(i), Hand(), 2000) if i != 0 else Player("P" + str(i), Hand(), 2000, True) for i in range(n))
-    
     for player in players:
         for j in range(2):
-            player.add_card(game_deck.deal())
+            player.addCard(game_deck.deal())
+
     return players
-
-
 
 def sortCards(set_of_cards=[], reverse=False):
     if reverse == False:
@@ -335,6 +991,9 @@ def isPair(two_card_combo):
     return False
 
 def rank_hand(player_cards=[('d','K'),('h','K')], common_cards=[('s','K'),('d','7'),('s','4'),('c','K'),('h','7')]):
+    if len(player_cards) == 5:
+        print("FOUND THE PROBLEM. Community is treated as a player.")
+        print("Realized this isn't actually a problem because 'Community' is excluded everywhere else.")
     full_hand = player_cards + common_cards
 
     # Check for the presence of straight flushes
@@ -728,41 +1387,61 @@ def breakTie(same_type_hands):
     return final_winners
 
 def chooseWinner(players):
-    global hand_ranks
     hand_ranks = ("High Card", "One Pair", "Two Pair", "Three-of-a-Kind", "Straight", "Flush", "Full House", "Four-of-a-Kind", "Straight Flush", "ROYAL STRAIGHT FLUSH")
     player_ranks = dict()
     for key in players.keys():
-        # try:
-        ranking = hand_ranks.index(rank_hand(players[key].get_cards(), players['Community'].get_cards())[-1])
+        ranking = hand_ranks.index(rank_hand(players[key].getCards(), players["Community"].getCards())[-1])
         player_ranks[key] = ranking
-        # except ValueError:
-        #     print("Exception")
-        #     print(f"{rank_hand(players[key].get_cards(), players['Community'].get_cards())[-1]=}")
+    print(f"{player_ranks=}")
     
-    highest_rank = max(player_ranks[key] for key in player_ranks.keys() if key != 'Community')
-    highest_rank_players = [(key, rank_hand(players[key].get_cards(), players['Community'].get_cards()))
-                            for key in player_ranks.keys() if player_ranks[key] == highest_rank and key != 'Community']
+    highest_rank = max(player_ranks[key] for key in player_ranks.keys() if key != "Community")
+    highest_rank_players = [(key, rank_hand(players[key].getCards(), players['Community'].getCards()))
+                            for key in player_ranks.keys() if player_ranks[key] == highest_rank and key != "Community"]
+    print(f"{highest_rank_players=}")
     highest_rank_hands = {player:results for player, results in highest_rank_players}
 
-    test_hands = {'P0':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P1':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P2':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P3':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair')}
+    # test_hands = {'P0':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P1':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P2':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair'), 'P3':((('c', 'Q'), ('c', 'Q'), ('s', 'J'), ('s', 'J'), ('d', '8')), 'Q', 'Two Pair')}
     
     if len(highest_rank_hands) > 1:
-    #    print("TIE REACHED")
-    #    print(highest_rank_hands)
        return breakTie(highest_rank_hands)
     
     winning_players = [(player, highest_rank_hands[player]) for player in highest_rank_hands.keys()]
     return winning_players
 
-poker_game = PokerGame(4, PreFlop())
-poker_game.placeBets()
-poker_game_objects = PokerGame(4, PreFlop())
+# Probability of getting a particular hand.
+# 1. Royal Straight Flush: A, K, Q, J, 10 all of the same suit. There are 4 of these. The problem is there are 7 cards in a hand. The best 5 cards
+# are chosen from that.
+print(f"Probability of getting a royal flush: {4 * m.comb(47, 2) / m.comb(52, 7) * 100=}")
+print("In fractional form", 4 * m.comb(47, 2), "/", (m.comb(52, 7)))
 
-# deck = Deck()
-# deck.shuffle()
-# game = generatePlayers(4, deck)
-# winners = chooseWinner(game)
-# print(winners)
+# 2. Straight Flush excluding royal flushes.
+print(f"Probability of getting a straight flush that isn't regal: {4 * 9 * m.comb(46, 2) / m.comb(52, 7) * 100=}")
+print("In fractional form", 4 * 9 * m.comb(46, 2), "/", (m.comb(52, 7)))
 
-# for player in game.keys():
-#     print(list(str(card) for card in game[player].get_cards()))
+# 3. Four-of-a-kind.
+print(f"Probability of getting four-of-a-kind: {13 * m.comb(48, 3) / m.comb(52, 7) * 100=}")
+print("In fractional form", 13 * m.comb(48, 3), "/", (m.comb(52, 7)))
+
+# 4. Full House.
+f_full_house = 13 * m.comb(4, 3) * 12 * m.comb(4, 2) * (m.comb(46, 2) - 56)
+print(f"Probability of getting full house: {f_full_house / m.comb(52, 7) * 100=}")
+print("In fractional form", f_full_house, "/", (m.comb(52, 7)))
+
+# if __name__ == "__main__":
+#     poker_game = PokerGame(4, PreFlop())
+#     continue_game = True
+#     count = 0
+#     check = ''
+
+#     while continue_game:
+#         poker_game.placeBets()
+#         count += 1
+
+#         while count > 0 and type(poker_game._state) == type(PreFlop()):
+#             while not (check == "y" or check == "n"):
+#                 check = input("Keep playing? (Y/N) ").lower()
+#             if check == 'n':
+#                 continue_game = False
+#                 break
+#             else:
+#                 break
